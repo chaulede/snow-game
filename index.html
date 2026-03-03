@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>冬日中文乐园 - 双雪人版</title>
+    <style>
+        :root {
+            --primary-blue: #0277bd;
+            --snow-white: #ffffff;
+            --sky-gradient: linear-gradient(to bottom, #1e88e5, #bbdefb);
+            --year-red: #d32f2f;
+        }
+
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+            background: var(--sky-gradient);
+            user-select: none;
+        }
+
+        #game-stage { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
+
+        .ground {
+            position: absolute; bottom: -5vh; width: 120%; height: 25vh;
+            background: white; border-top: 10px solid #f0f4f8;
+            left: -10%; border-radius: 50% 50% 0 0; z-index: 2;
+        }
+
+        #word-display {
+            position: fixed; top: 15%; left: 50%; transform: translateX(-50%);
+            z-index: 100; background: rgba(255, 255, 255, 0.95);
+            padding: 20px 40px; border-radius: 30px;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.2);
+            display: none; text-align: center; border: 4px solid var(--year-red);
+            min-width: 320px;
+        }
+        #word-display h2 { font-size: 50px; margin: 0; color: var(--year-red); white-space: nowrap; }
+        #word-display p { margin: 5px 0 0; font-weight: bold; }
+        #pinyin-word { font-size: 22px; color: #546e7a; }
+        #en-word { font-size: 20px; color: var(--year-red); font-style: italic; border-top: 1px solid #eee; pt: 5px; }
+
+        .element { position: absolute; cursor: pointer; z-index: 10; }
+
+        /* 雪人 1 稍微靠左 */
+        #snowman { bottom: 12vh; left: 10%; font-size: 100px; transform-origin: bottom center; }
+        
+        /* 新增加的雪人 2 放在小朋友右侧 */
+        #snowman2 { bottom: 12vh; left: 65%; font-size: 100px; transform-origin: bottom center; }
+
+        #skier { bottom: 12vh; right: 5%; font-size: 100px; transition: transform 0.2s; }
+        
+        .skiing { animation: skiAcross 3s linear forwards; pointer-events: none; }
+        @keyframes skiAcross {
+            0% { transform: translateX(0); opacity: 1; }
+            100% { transform: translateX(-110vw); opacity: 0; }
+        }
+
+        #kids-img {
+            bottom: 8vh;
+            left: 30%;
+            height: 380px;
+            width: auto;
+            mix-blend-mode: screen; 
+            z-index: 11;
+            pointer-events: none;
+        }
+
+        #firecrackers-gif {
+            bottom: 22vh;
+            left: 45%;
+            height: 380px;
+            width: auto;
+            mix-blend-mode: multiply; 
+            z-index: 12;
+        }
+
+        .exploding { animation: shake 0.1s infinite; }
+        @keyframes shake {
+            0% { transform: translate(3px, 3px); }
+            50% { transform: translate(-3px, -3px); }
+            100% { transform: translate(3px, 3px); }
+        }
+
+        #snowball-pile { bottom: 8vh; left: 80%; font-size: 60px; z-index: 3; }
+        .snowflake { position: absolute; color: white; z-index: 5; cursor: pointer; }
+        @keyframes fall { to { transform: translateY(110vh) rotate(360deg); } }
+        .firework-particle { position: absolute; width: 6px; height: 6px; border-radius: 50%; z-index: 4; pointer-events: none; }
+
+        .hint {
+            position: fixed; bottom: 20px; color: #01579b; font-weight: bold;
+            background: rgba(255,255,255,0.5); padding: 5px 15px; border-radius: 20px; z-index: 20;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-stage">
+    <h1 style="color: white; text-align: center; text-shadow: 2px 2px 10px rgba(0,0,0,0.3); padding-top: 20px;">❄️ 冬日中文乐园 ❄️</h1>
+    
+    <audio id="fire-audio" src="sound.mp3"></audio>
+
+    <div id="word-display">
+        <h2 id="cn-word">-</h2>
+        <p id="pinyin-word">-</p>
+        <p id="en-word">-</p>
+    </div>
+
+    <div class="element" id="snowman" onclick="handleSnowClick('snowman', 'snowman')">⛄</div>
+    <div class="element" id="snowman2" onclick="handleSnowClick('snowman', 'snowman2')">⛄</div>
+
+    <img src="3a545cf170eb4985a9ea1e7c1b088d38.jpg" alt="点鞭炮的小朋友" class="element" id="kids-img">
+    <img src="fire.gif" alt="鞭炮" class="element" id="firecrackers-gif" onclick="handleIgniteAction()">
+    
+    <div class="element" id="skier" onclick="handleSnowClick('skier', 'skier')">⛷️</div>
+    <div class="element" id="snowball-pile" onclick="handleSnowClick('snowball', 'snowball-pile')">☁️❄️☁️</div>
+
+    <div class="ground"></div>
+    <div class="hint" style="left: 50%; transform: translateX(-50%);">点击大鞭炮，听听新春祝福！</div>
+</div>
+
+<script>
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    let timer;
+    const state = { snowman: 0, skier: 0, snowball: 0, igniteAction: 0, isBusy: false };
+
+    const contentMap = {
+        snowman: [
+            { word: '堆雪人', pinyin: 'duī xuě rén', en: 'Making a snowman' },
+            { word: '我们堆雪人', pinyin: 'wǒ men duī xuě rén', en: "Let's make a snowman" }
+        ],
+        igniteAction: [
+            { word: '放鞭炮', pinyin: 'fàng biān pào', en: 'Setting off firecrackers' },
+            { word: '新春快乐', pinyin: 'xīn chūn kuài lè', en: 'Happy Chinese New Year' }
+        ],
+        skier: [
+            { word: '滑雪', pinyin: 'huá xuě', en: 'Skiing' },
+            { word: '我们滑雪', pinyin: 'wǒ men huá xuě', en: "Let's go skiing" }
+        ],
+        snowball: [
+            { word: '打雪仗', pinyin: 'dǎ xuě zhàng', en: 'Snowball fight' },
+            { word: '我们打雪仗', pinyin: 'wǒ men dǎ xuě zhàng', en: "Let's have a snowball fight" }
+        ],
+        snowfall: { word: '下雪了', pinyin: 'xià xuě le', en: "It's snowing!" },
+        snowflake: { word: '雪花', pinyin: 'xuě huā', en: 'Snowflake' }
+    };
+
+    function handleIgniteAction() {
+        if (state.isBusy) return;
+        state.isBusy = true;
+
+        const gif = document.getElementById('firecrackers-gif');
+        const audio = document.getElementById('fire-audio');
+        
+        const index = state.igniteAction % contentMap.igniteAction.length;
+        const data = contentMap.igniteAction[index];
+        state.igniteAction++;
+
+        showText(data.word, data.pinyin, data.en, true);
+
+        setTimeout(() => {
+            audio.currentTime = 0;
+            audio.play().catch(e => console.log("Audio play failed", e));
+            
+            gif.classList.add('exploding');
+            
+            let count = 0;
+            const interval = setInterval(() => {
+                if (count % 4 === 0) createFirework();
+                if(count++ > 35) { 
+                    clearInterval(interval);
+                    gif.classList.remove('exploding');
+                    state.isBusy = false;
+                }
+            }, 100);
+        }, 1200); 
+    }
+
+    function createFirework() {
+        const x = Math.random() * 80 + 10;
+        const y = Math.random() * 40 + 10;
+        const colors = ['#ffeb3b', '#ff5722', '#e91e63', '#00e676', '#ffffff'];
+        const color = colors[Math.floor(Math.random() * colors.length)];
+        for (let i = 0; i < 15; i++) {
+            const p = document.createElement('div');
+            p.className = 'firework-particle';
+            p.style.backgroundColor = color;
+            p.style.left = x + 'vw'; p.style.top = y + 'vh';
+            document.body.appendChild(p);
+            const angle = (Math.PI * 2 / 15) * i;
+            p.animate([{ transform: 'translate(0, 0)', opacity: 1 }, { transform: `translate(${Math.cos(angle)*100}px, ${Math.sin(angle)*100}px)`, opacity: 0 }], { duration: 1000 }).onfinish = () => p.remove();
+        }
+    }
+
+    // 增加了 targetId 参数来识别具体点击的元素
+    function handleSnowClick(type, targetId) {
+        const index = state[type] % (contentMap[type].length || 1);
+        const data = Array.isArray(contentMap[type]) ? contentMap[type][index] : contentMap[type];
+        state[type]++;
+
+        // 处理雪人的动画（现在包含雪人 1 和雪人 2）
+        if (targetId === 'snowman' || targetId === 'snowman2') {
+            const el = document.getElementById(targetId);
+            el.animate([{transform: 'rotate(-5deg)'}, {transform: 'rotate(5deg)'}, {transform: 'rotate(0)'}], {duration: 300});
+        }
+        if (type === 'skier') {
+            const el = document.getElementById('skier');
+            el.classList.add('skiing');
+            setTimeout(() => { el.classList.remove('skiing'); }, 3000);
+        }
+        if (type === 'snowball') spawnSnowballs();
+        
+        showText(data.word, data.pinyin, data.en, true);
+    }
+
+    function spawnSnowballs() {
+        for(let i=0; i<12; i++) {
+            const b = document.createElement('div');
+            b.style.position = 'absolute';
+            b.style.left = '50%'; b.style.bottom = '15vh';
+            b.style.width = '25px'; b.style.height = '25px';
+            b.style.backgroundColor = 'white';
+            b.style.borderRadius = '50%';
+            b.style.boxShadow = 'inset -3px -3px 5px rgba(0,0,0,0.1)';
+            b.style.zIndex = '100';
+            document.body.appendChild(b);
+
+            // 雪球随机发射，可能击中任一雪人
+            const angle = (Math.random() * Math.PI * 2);
+            const distance = (200 + Math.random() * 400); 
+
+            b.animate([
+                { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+                { transform: `translate(${Math.cos(angle)*distance}px, ${Math.sin(angle)*distance}px) scale(0.3)`, opacity: 0 }
+            ], { duration: 1000 }).onfinish = () => {
+                b.remove();
+            };
+        }
+    }
+
+    function showText(word, pinyin, en, useVoice) {
+        const display = document.getElementById('word-display');
+        document.getElementById('cn-word').innerText = word;
+        document.getElementById('pinyin-word').innerText = pinyin;
+        document.getElementById('en-word').innerText = en;
+        display.style.display = 'block';
+        
+        if (useVoice) {
+            const speech = new SpeechSynthesisUtterance(word);
+            speech.lang = 'zh-CN'; speech.rate = 0.8;
+            window.speechSynthesis.cancel(); 
+            window.speechSynthesis.speak(speech);
+        }
+        
+        clearTimeout(timer); 
+        timer = setTimeout(() => { display.style.display = 'none'; }, 3000);
+    }
+
+    function createSnow() {
+        const flake = document.createElement('div');
+        flake.className = 'snowflake'; flake.innerHTML = '❄️';
+        flake.style.left = Math.random() * 100 + 'vw'; flake.style.top = '-50px';
+        const duration = Math.random() * 5 + 5;
+        flake.style.animation = `fall ${duration}s linear forwards`;
+        flake.onclick = (e) => { 
+            e.stopPropagation(); 
+            showText(contentMap.snowflake.word, contentMap.snowflake.pinyin, contentMap.snowflake.en, true); 
+            flake.style.opacity = '0'; 
+        };
+        document.getElementById('game-stage').appendChild(flake);
+        setTimeout(() => flake.remove(), duration * 1000);
+    }
+
+    document.getElementById('game-stage').onclick = (e) => {
+        if(e.target.id === 'game-stage') showText(contentMap.snowfall.word, contentMap.snowfall.pinyin, contentMap.snowfall.en, true);
+    };
+
+    setInterval(createSnow, 400);
+</script>
+</body>
+</html>
